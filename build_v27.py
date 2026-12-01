@@ -32,6 +32,10 @@ YEAR = 2027
 CELL_MARKERS = {"P": "Praksis", "T": "Tur", "F": "Fri", "X": "Merket"}
 
 WEEKDAY_LETTERS = "MTOFL"
+
+# A tint repeated on more rows than this is a week band running down the whole
+# plan rather than a marking on any one course.
+BAND_ROW_LIMIT = 6
 NOR_WEEKDAY = {1: "M", 2: "T", 3: "O", 4: "T", 5: "F", 6: "L", 7: "S"}
 
 
@@ -144,6 +148,42 @@ def main():
         {"date": d.isoformat(), "week": d.isocalendar()[1], "weekday": d.isoweekday()} for d in dates
     ]
     grid_left, grid_right = cols[0] - col_pitch, cols[-1] + col_pitch
+
+    # ---- cell highlights --------------------------------------------------
+    # The autumn spreadsheet states the rule in row 9: "TALL MED FARGE VISER
+    # ANTALL OBLIGATORISKE UNDERVISNINGSTIMER FOR STUDENTER MED REDUSERT
+    # UNDERVISNING". The spring PDF prints no such note but uses the same
+    # device - a handful of coloured cells among plain ones on a course's row.
+    # A whole column tinted down the page is a week band, not a course's own
+    # marking, so those are dropped before anything is read from the colours.
+    def is_grey(colour):
+        try:
+            return len(set(round(float(x), 3) for x in colour)) == 1
+        except TypeError:
+            return True
+
+    tinted = [
+        r
+        for r in page.rects
+        if r.get("non_stroking_color")
+        and not is_grey(r["non_stroking_color"])
+        and grid_left <= r["x0"]
+        and r["x1"] <= grid_right
+    ]
+    band_rows = {}
+    for r in tinted:
+        band_rows.setdefault((str(r["non_stroking_color"]), round(r["x0"])), set()).add(round(r["top"]))
+    highlights = [
+        r
+        for r in tinted
+        if len(band_rows[(str(r["non_stroking_color"]), round(r["x0"]))]) <= BAND_ROW_LIMIT
+    ]
+
+    def highlight_at(top, x):
+        for r in highlights:
+            if r["top"] - 1 <= top <= r["bottom"] + 1 and r["x0"] - 0.5 <= x <= r["x1"] + 0.5:
+                return str([round(float(v), 3) for v in r["non_stroking_color"]])
+        return None
 
     # ---- week notes and day events --------------------------------------
     # The week markings are letter-spaced across each week's cell and wrap onto
@@ -300,9 +340,24 @@ def main():
             if i is None:
                 continue
             if text.isdigit() and len(text) <= 2:
-                sessions.append({"date": col_info[i]["date"], "week": col_info[i]["week"], "hours": int(text)})
+                sessions.append({
+                    "date": col_info[i]["date"],
+                    "week": col_info[i]["week"],
+                    "hours": int(text),
+                    "fill": highlight_at(top, x),
+                })
             elif text in CELL_MARKERS:
                 markers.append({"date": col_info[i]["date"], "code": text, "label": CELL_MARKERS[text]})
+
+        # Same rule as build_data.py: a course offers reduced teaching when its
+        # dates split into coloured and plain cells sharing one colour. Coloured
+        # throughout is just colour-coding, and two colours mark something else.
+        fills = [s["fill"] for s in sessions if s["fill"]]
+        plain = [s for s in sessions if not s["fill"]]
+        reduced_available = bool(fills) and bool(plain) and len(set(fills)) == 1
+        for s in sessions:
+            s["reduced"] = bool(s["fill"]) if reduced_available else True
+            del s["fill"]
 
         got = sum(s["hours"] for s in sessions)
         if got != stated:
@@ -321,7 +376,7 @@ def main():
             "lecturers": [p.strip() for p in re.split(r"[/,]", teacher) if p.strip()],
             "lecturer_raw": teacher or None,
             "total_hours": stated,
-            "reduced_available": False,
+            "reduced_available": reduced_available,
             "markers": markers,
             "sessions": sessions,
             "notes": [],
@@ -355,7 +410,10 @@ def main():
                 expanded.append({
                     "date": s["date"], "week": s["week"], "hours": lessons,
                     "start": start, "end": end, "half": half,
-                    "reduced": True,
+                    # Carried from the day's cell: every block of a mandatory
+                    # day is mandatory, and the rest drop out under reduced
+                    # teaching.
+                    "reduced": s["reduced"],
                     "lessons": lesson_spans(start, lessons),
                     "day_lessons": s["hours"], "blocks_today": len(blocks),
                 })
