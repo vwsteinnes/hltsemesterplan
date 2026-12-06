@@ -669,7 +669,9 @@
     </div>`;
 
     html += `<div class="month-grid">`;
-    DOW_SHORT.concat(["Lør", "Søn"]).slice(0, 0); // no-op guard
+    // The week number leads each row: the plan itself is written in week
+    // numbers, so it is what a course's dates are discussed in.
+    html += `<div class="dow dow-week">Uke</div>`;
     ["Man", "Tir", "Ons", "Tor", "Fre", "Lør", "Søn"].forEach((d) => (html += `<div class="dow">${d}</div>`));
 
     for (let i = 0; i < 42; i++) {
@@ -688,6 +690,15 @@
         .sort((a, b) => a.start.localeCompare(b.start))
         .filter((s) => !seenCourse.has(s.course.id) && seenCourse.add(s.course.id));
       const isToday = iso === TODAY_ISO;
+
+      // The grid starts on a Monday, so every seventh cell opens a week.
+      if (i % 7 === 0) {
+        const jumpable = WEEK_STARTS.includes(iso);
+        const hint = (weekNote ? weekNote + " · " : "") + (jumpable ? "Åpne uke " + wk + " i timeplanen" : "Uke " + wk);
+        html += `<div class="week-num${jumpable ? " week-num-link" : ""}"${
+          jumpable ? ` data-act="week-jump" data-week="${iso}"` : ""
+        } title="${escapeHtml(hint)}">${wk}</div>`;
+      }
 
       html += `<div class="day-cell${outside ? " outside" : ""}${isToday ? " today" : ""}" data-act="day" data-date="${iso}">`;
       html += `<div class="date-num">${d.getDate()}${d.getDate() === 1 || i === 0 ? " " + MONTH_NAMES[d.getMonth() + 1].slice(0, 3) : ""}</div>`;
@@ -743,6 +754,15 @@
       renderView();
     };
     root.querySelectorAll('[data-act="day"]').forEach((n) => (n.onclick = () => showDayModal(n.dataset.date)));
+    root.querySelectorAll('[data-act="week-jump"]').forEach(
+      (n) =>
+        (n.onclick = () => {
+          state.weekStart = n.dataset.week;
+          state.view = "week";
+          document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("active", b.dataset.view === "week"));
+          renderView();
+        })
+    );
   }
 
   // Every month holding teaching or an exam, so the picker reaches the exam

@@ -371,9 +371,24 @@ details.filter-popover[open] > summary { border-color: var(--accent); }
 /* ---- Month calendar ---- */
 .month-grid {
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  /* A narrow leading column for the week number, then the seven days. */
+  grid-template-columns: 30px repeat(7, minmax(0, 1fr));
   gap: 6px;
 }
+.month-grid .dow-week { text-align: center; }
+.week-num {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-faint);
+  border-right: 1px solid var(--border);
+  margin-right: 2px;
+}
+.week-num-link { cursor: pointer; }
+.week-num-link:hover { color: var(--accent); }
 .month-grid .dow {
   font-size: 11px;
   text-transform: uppercase;
@@ -962,8 +977,9 @@ details.filter-popover[open] > summary { border-color: var(--accent); }
 @media (max-width: 560px) {
   .app { padding: 14px 12px 40px; }
   .day-cell { min-height: 58px; padding: 4px 4px 3px; }
-  .month-grid { gap: 3px; }
+  .month-grid { gap: 3px; grid-template-columns: 18px repeat(7, minmax(0, 1fr)); }
   .month-grid .dow { font-size: 9px; padding: 0 0 4px; text-align: center; }
+  .week-num { font-size: 9.5px; margin-right: 0; }
   .day-cell .date-num { font-size: 11px; }
   .day-cell .week-flag, .day-cell .event-note { display: none; }
   .chips-wrap { flex-direction: row; flex-wrap: wrap; gap: 2px; align-content: flex-start; }
